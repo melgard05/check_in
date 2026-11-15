@@ -1,4 +1,4 @@
-<!DOCTYPE html><!--build:140-->
+<!DOCTYPE html><!--build:141-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -688,6 +688,10 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
     <span id="connTxt"></span>
     <button class="btn sm pri" id="connGo">Fix it</button>
     <button class="btn sm gho" id="connHide">Later</button>
+  </div>
+  <div class="connbar" id="missBar">
+    <span id="missTxt"></span>
+    <button class="btn sm gho" id="missHide">Got it</button>
   </div>
   <div class="flagbar" id="flagBar">
     <div style="flex:1">
@@ -2340,7 +2344,7 @@ const WARNS = ["Needing less sleep","Racing thoughts","Talking fast","Spending u
   "Grandiose plans","Withdrawing from people","Hopelessness","Can't feel pleasure","Thoughts speeding up",
   "Very short fuse","Everything is too loud"];
 
-const BUILD = 140;
+const BUILD = 141;
 
 const DEFAULT_CFG = {
   windows: [
@@ -9180,7 +9184,8 @@ function subPayload() {
       timeWe: CFG.weekend ? (w.timeWe || w.time) : "" })),
     altDays: CFG.weekend ? (CFG.altDays || []) : [],
     nagMins: CFG.nagMins,
-    nagMax: CFG.nagMax == null ? 2 : +CFG.nagMax
+    nagMax: CFG.nagMax == null ? 2 : +CFG.nagMax,
+    mobile: onPhone()                    // the worker checks a phone actually got each reminder
   };
 }
 function swConfig(reg) {
@@ -9431,6 +9436,7 @@ async function pullDue() {
     const j = await api("/due?uid=" + encodeURIComponent(CFG.cloud.uid || "") +
       "&account=" + encodeURIComponent(acctId()));
     const today = todayISO();
+    if (j && Array.isArray(j.missed)) { missList = j.missed; refreshMiss(); }
     if (j && (j.date === today || !j.date)) {
       const was = remoteClosed.ids.join(",");
       remoteClosed = { date: today, ids: Array.isArray(j.closed) ? j.closed : [] };
@@ -9790,6 +9796,28 @@ function connState() {
             "Fix it puts them back with one tap.")
       : "Reminders aren't set up on this device. They'll only appear while the app is open." };
   return { level: "ok" };
+}
+/* Reminders the worker sent that this phone never picked up. The push service
+   accepting a message only means it took it; the phone asking /due is the
+   receipt. Without this, a phone Android had put to sleep looked exactly like
+   a quiet evening. */
+let missList = [];
+function refreshMiss() {
+  const bar = $("#missBar"); if (!bar) return;
+  const seen = STATE.missSeen || 0;
+  const list = dashOn ? [] : missList.filter(m => m && m.at > seen);
+  if (!list.length) { bar.classList.remove("on"); return; }
+  const when = m => new Date(m.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) +
+    (m.late != null ? " (arrived " + agoText(m.late * 60000) + " late)" : "");
+  const shown = list.slice(-4).map(when);
+  const never = list.filter(m => m.late == null).length;
+  $("#missTxt").textContent = (list.length === 1 ? "A reminder didn\u2019t reach this phone on time: "
+      : list.length + " reminders didn\u2019t reach this phone on time: ") +
+    (list.length > 4 ? "\u2026 " : "") + shown.join(", ") + ". " +
+    "Your worker sent " + (list.length === 1 ? "it" : "them") + " and Google accepted " + (list.length === 1 ? "it" : "them") +
+    (never ? ", but the phone was asleep. " : ". ") +
+    "On Samsung: Settings \u2192 Apps \u2192 Baseline \u2192 Battery \u2192 Unrestricted, and Chrome in Never sleeping apps.";
+  bar.classList.add("on");
 }
 function renderCredLog() {
   const el = $("#credLog"); if (!el) return;
@@ -13265,6 +13293,9 @@ function init() {
   };
   $("#connHide").onclick = () => { $("#connBar").classList.remove("on");
     STATE.connHidden = todayISO(); saveState(); };
+  $("#missHide").onclick = () => {
+    STATE.missSeen = missList.reduce((a, m) => Math.max(a, (m && m.at) || 0), STATE.missSeen || 0);
+    saveState(); refreshMiss(); };
   $("#deepTog").onclick = () => setDeep($("#deepWrap").style.display === "none");
   $("#sumOpen").onclick = () => {
     setDeep(true);
