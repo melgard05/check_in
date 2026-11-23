@@ -1,4 +1,4 @@
-<!DOCTYPE html><!--build:141-->
+<!DOCTYPE html><!--build:142-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -342,6 +342,10 @@ body.dash .qtabs{display:none}
 .sugat{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);margin-top:3px}
 .sugdel{flex:0 0 22px;background:none;border:0;color:var(--ink-3);font-size:17px;cursor:pointer;padding:0;line-height:1}
 .sugdel:hover{color:var(--bad)}
+.sugchk.built{display:inline-flex;align-items:center;justify-content:center;border-color:var(--accent);cursor:default}
+.suglog{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.suglog summary{cursor:pointer;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.suglog .sug.done .sugtx>div:first-child{text-decoration:none;color:var(--ink-2)}
 .pnote{display:flex;align-items:flex-start;gap:8px;padding:5px 0}
 .pnote:before{content:"\2022";color:var(--accent);font-size:17px;line-height:1.35;flex:0 0 auto}
 .pnote input{flex:1;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;
@@ -654,8 +658,10 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
 .amchk[aria-pressed="true"]{border-color:var(--accent);background:#14241f}
 .amtask.done .amtx>.amtt{color:var(--ink-2)}
 .amtally{color:var(--accent);letter-spacing:.08em}
-.amwins{background:#14191f;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.5;color:var(--ink-2)}
-.amwins .k{margin-bottom:4px}
+.amwins{background:#14191f;border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:16px;line-height:1.5;color:var(--ink)}
+.amwins .k{margin-bottom:6px;font-size:11.5px}
+.amwins>div+div{margin-top:6px}
+.amwins .mini{font-size:12px;margin-top:8px;color:var(--ink-3)}
 .amstale{font-size:12.5px;color:var(--warn);margin-bottom:10px}
 .amprow{padding:8px 0;border-top:1px solid var(--line)}
 .amctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
@@ -1869,7 +1875,7 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
       </details>
     </div>
 
-    <div class="card" id="ds-screen-time">
+    <div class="card" id="ds-screen-time" style="display:none">
       <h2>Screen time</h2>
       <p class="sub">One total a day, copied off whatever your phone already tells you. It gets tested
         against mood on the day it happened, and against that night's sleep and the next day &mdash;
@@ -2344,7 +2350,7 @@ const WARNS = ["Needing less sleep","Racing thoughts","Talking fast","Spending u
   "Grandiose plans","Withdrawing from people","Hopelessness","Can't feel pleasure","Thoughts speeding up",
   "Very short fuse","Everything is too loud"];
 
-const BUILD = 141;
+const BUILD = 142;
 
 const DEFAULT_CFG = {
   windows: [
@@ -2639,7 +2645,7 @@ async function load() {
     if (typeof CFG.gdoc[k] !== "string") CFG.gdoc[k] = ""; });
   if (typeof CFG.gdoc.on !== "boolean") CFG.gdoc.on = false;
   if (typeof CFG.gdoc.at !== "number") CFG.gdoc.at = 0;
-  if (typeof CFG.screenOn !== "boolean") CFG.screenOn = true;
+  CFG.screenOn = false;                // retired in b142 at Kelly's request; old entries keep their figures
   if (typeof CFG.screenWin !== "string") CFG.screenWin = "";
   if (["prev", "same"].indexOf(CFG.screenFor) < 0) CFG.screenFor = "prev";
   if (typeof CFG.medWin !== "string") CFG.medWin = "pm";
@@ -4410,7 +4416,7 @@ function daily(days) {
       if (vs.length) row.v[it.key] = vs.reduce((a, b) => a + b, 0) / vs.length;
     });
     // a morning reading describes yesterday, so it lands on yesterday's row
-    const sc = ENTRIES.find(e => e.screen && (e.screen.h != null || e.screen.m != null) &&
+    const sc = CFG.screenOn && ENTRIES.find(e => e.screen && (e.screen.h != null || e.screen.m != null) &&
       screenDateOf(e) === date);
     if (sc) {
       const sp = screenSplit(sc);
@@ -5852,7 +5858,7 @@ const TAB_LABEL = {
   "ds-lock": "Lock", "ds-cloudflare": "Cloudflare", "ds-weekly-email": "Weekly email", "ds-firebase": "Firebase", "ds-check-in-times": "Check-in times",
   "ds-explain-the-outliers": "Outliers", "ds-pattern-alerts": "Alerts", "ds-wins": "Wins",
   "ds-tell-someone-about-dose-changes": "Tell someone",
-  "ds-screen-time": "Screen time", "ds-what-set-it-off": "Triggers",
+  "ds-what-set-it-off": "Triggers",
   "ds-quick-spike-check": "Spike check", "ds-post-stroke": "Post-stroke", "ds-what-to-track": "What to track",
   "ds-medication-list": "Medications", "ds-location": "Location",
   "ds-backup": "Backup", "ds-entries": "Entries"
@@ -6536,7 +6542,7 @@ function renderSummary(rows, corr, cut) {
     ? "<b>" + stw.length + "</b> this week across <b>" + stDays + "</b> " +
       (stDays === 1 ? "day" : "days") + ". Most recent: " + esc(stw[stw.length - 1].what) + "."
     : "None this week. Worth knowing whether that's the week or the noticing.", !stw.length, "starCard");
-  push("screen time", (function () {
+  if (CFG.screenOn) push("screen time", (function () {
     const sc7 = rows.slice(-7).map(r => r.screen).filter(v => v != null);
     const scPv = rows.slice(-14, -7).map(r => r.screen).filter(v => v != null);
     if (!sc7.length) return "Nothing logged this week.";
@@ -10491,8 +10497,14 @@ function renderAmber() {
   let h = "";
   if (age > 7) h += '<div class="amstale">These are from ' + fmtDate(w.date) + " — " + age +
     ' days old. <button class="btn sm" data-amopen="1">Paste the newest</button></div>';
-  if (w.wins.length) h += '<div class="amwins"><div class="k">Wins she noted</div>' +
-    w.wins.map(x => "<div>★ " + esc(x) + "</div>").join("") + "</div>";
+  if (w.wins.length) {
+    // two at a time, big enough to read, and a different two each evening
+    const n = w.wins.length, k = Math.min(2, n), st = (amberDayNo(draft.date) * k) % n;
+    const pick = []; for (let i = 0; i < k; i++) pick.push(w.wins[(st + i) % n]);
+    h += '<div class="amwins"><div class="k">Wins she noted</div>' +
+      pick.map(x => "<div>★ " + esc(x) + "</div>").join("") +
+      (n > k ? '<div class="mini">' + k + " of " + n + " · different ones tomorrow</div>" : "") + "</div>";
+  }
   const mi = amberMinItem(w), slot = '<div id="amBrainSlot"></div>';
   const row = x => mi && x.id === mi.id ? slot : amberIsTask(x) ? amberTaskHtml(x, r, w) : amberRowHtml(x, r);
   if (a.plan.length) {
@@ -11187,12 +11199,40 @@ function amberRepRange() {
   return [f, t];
 }
 
-/* ---------- suggestions ---------- */
+/* ---------- suggestions ----------
+   What each build did, by the request id it came from. A suggestion listed here
+   has been built, so it moves out of the list into the change log by itself. */
+const CHANGELOG = [
+  { b: 140, d: "2026-11-15", ids: ["smwfql1xb"], what: "Brain training moved into This week with Amber; the week\u2019s plan became a checklist" },
+  { b: 141, d: "2026-11-15", ids: ["smwhx9vr4"], what: "A backup email and a banner when a reminder doesn\u2019t reach the phone" },
+  { b: 142, d: "2026-11-23", ids: ["smwoyx2pd", "smwqe83mj", "smwru6im7"], what: "Screen time removed from check-ins, Patterns and settings" },
+  { b: 142, d: "2026-11-23", ids: ["smwru3fg2"], what: "Wins she noted: bigger text, two at a time, different ones each evening" },
+  { b: 142, d: "2026-11-23", ids: ["smwf11co0"], what: "Built and ticked-off suggestions move to this change log" },
+  { b: 142, d: "2026-11-23", ids: ["smwf0yjr8"], what: "Pipeline test \u2014 nothing to build" }
+];
+const builtIn = id => CHANGELOG.find(c => c.ids.indexOf(id) > -1) || null;
+let sugLogOpen = false;
 function renderSug() {
-  const list = STATE.suggestions || [];
+  const all = STATE.suggestions || [];
   const el = $("#sugList"); if (!el) return;
+  const list = all.filter(s => !s.done && !builtIn(s.id));
+  const log = all.filter(s => s.done || builtIn(s.id));
+  const day = iso => new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const logHtml = !log.length ? "" :
+    '<details class="suglog"' + (sugLogOpen ? " open" : "") + '><summary>Change log (' + log.length + ")</summary>" +
+    log.map(s => ({ s, c: builtIn(s.id) }))
+      .sort((a, b) => ((b.c ? b.c.d : (b.s.doneAt || b.s.at)) > (a.c ? a.c.d : (a.s.doneAt || a.s.at)) ? 1 : -1))
+      .map(({ s, c }) => '<div class="sug done">' +
+        (c ? '<span class="sugchk built" aria-label="Built">&#10003;</span>'
+           : '<button class="sugchk" data-sugdone="' + s.id + '" aria-pressed="true" aria-label="Not done after all">&#10003;</button>') +
+        '<div class="sugtx"><div>' + esc(s.text) + "</div>" +
+          '<div class="sugat">' + (c ? "Built in b" + c.b + ", " + day(c.d) + " \u00b7 " + esc(c.what)
+            : "Ticked off " + day(s.doneAt || s.at)) + "</div></div>" +
+        '<button class="sugdel" data-sugdel="' + s.id + '" aria-label="Delete">&times;</button></div>').join("") +
+    "</details>";
   if (!list.length) {
-    el.innerHTML = '<div class="mini">Nothing yet. Anything that annoys you while logging is worth writing down here.</div>';
+    el.innerHTML = '<div class="mini">' + (log.length ? "Nothing waiting. Everything you\u2019ve sent is in the change log below."
+      : "Nothing yet. Anything that annoys you while logging is worth writing down here.") + "</div>" + logHtml;
     return;
   }
   el.innerHTML = list.slice().reverse().map(s =>
@@ -11204,7 +11244,8 @@ function renderSug() {
           { month:"short", day:"numeric" }) + ((s.build || 0) >= 138
             ? (s.sent ? " \u00b7 sent to Claude" : " \u00b7 waiting to send") : "") + "</div></div>" +
       '<button class="sugdel" data-sugdel="' + s.id + '" aria-label="Delete">&times;</button>' +
-    "</div>").join("");
+    "</div>").join("") + logHtml;
+  const d = el.querySelector(".suglog"); if (d) d.ontoggle = () => { sugLogOpen = d.open; };
 }
 async function addSug(text) {
   text = (text || "").trim(); if (!text) return;
@@ -13513,7 +13554,7 @@ function init() {
   $("#sugCopy").onclick = async () => {
     const l = STATE.suggestions || [];
     if (!l.length) { toast("Nothing to copy", true); return; }
-    const txt = l.map(s => (s.done ? "[done] " : "") + s.at.slice(0, 10) + " (b" + (s.build || "?") + ")  " +
+    const txt = l.map(s => (builtIn(s.id) ? "[built b" + builtIn(s.id).b + "] " : s.done ? "[done] " : "") + s.at.slice(0, 10) + " (b" + (s.build || "?") + ")  " +
       s.text).join("\n");
     try { await navigator.clipboard.writeText(txt); toast("Copied " + l.length); }
     catch (e) { $("#expBox").style.display = ""; $("#expBox").value = txt; toast("Copy from the box", true); }
