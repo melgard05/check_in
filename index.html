@@ -1,4 +1,4 @@
-<!DOCTYPE html><!--build:142-->
+<!DOCTYPE html><!--build:143-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -671,6 +671,11 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
 #amberPop .gatebox{max-width:460px;border-color:#2c3d4a;max-height:88vh;overflow-y:auto}
 .amppl{font-size:14.5px;line-height:1.45;padding:7px 0;border-top:1px solid var(--line)}
 .amppl .amsub{font-size:12px}
+.ampnav{display:flex;align-items:center;gap:8px;margin-top:16px}
+.ampnav .btn{min-width:78px}
+.ampdots{flex:1;display:flex;justify-content:center;gap:8px}
+.ampdots i{width:9px;height:9px;border-radius:50%;background:var(--line-2)}
+.ampdots i.on{background:#8fb8d6}
 .ampev{background:#14202a;border:1px solid #2c3d4a;border-radius:10px;padding:9px 11px;font-size:14.5px;line-height:1.45;margin-bottom:6px}
 #amberSheet .gatebox{max-width:520px;border-color:#2c3d4a;max-height:88vh;overflow-y:auto}
 </style>
@@ -2111,7 +2116,12 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
     <h3 style="margin-bottom:6px">Amber&rsquo;s plan</h3>
     <div class="mini" style="margin:0 0 10px" id="amberPopWhen"></div>
     <div id="amberPopBody"></div>
-    <div class="row" style="margin-top:16px;gap:8px">
+    <div class="ampnav" id="amberPopNav">
+      <button class="btn sm gho" id="amberPopBack">Back</button>
+      <div class="ampdots" id="amberPopDots"></div>
+      <button class="btn sm pri" id="amberPopNext">Next</button>
+    </div>
+    <div class="row" style="margin-top:12px;gap:8px">
       <button class="btn pri" style="flex:2 1 160px" id="amberPopGo">Got it</button>
       <button class="btn gho" style="flex:1 1 120px" id="amberPopCard">Tonight&rsquo;s card</button>
     </div>
@@ -2350,7 +2360,7 @@ const WARNS = ["Needing less sleep","Racing thoughts","Talking fast","Spending u
   "Grandiose plans","Withdrawing from people","Hopelessness","Can't feel pleasure","Thoughts speeding up",
   "Very short fuse","Everything is too loud"];
 
-const BUILD = 142;
+const BUILD = 143;
 
 const DEFAULT_CFG = {
   windows: [
@@ -10593,25 +10603,45 @@ function showAmberPop(force) {
   const every = w.plan.filter(x => x.every);
   const rest = w.plan.filter(x => !x.every);
   const counts = w.cont.filter(x => x.kind === "count");
-  const r = draft && draft.amber && draft.amber.w === w.id ? (draft.amber.r || {}) : {};
-  let h = every.map(x => '<div class="ampev">' + esc(x.text) +
+  // One thing at a time: short pages to tap through, and a page with nothing on it is skipped.
+  const pages = [];
+  if (every.length) pages.push('<div class="k amh" style="margin-top:2px">Every check-in</div>' +
+    every.map(x => '<div class="ampev">' + esc(x.text) +
     (x.sub.length ? '<div class="amsub">' + x.sub.map(esc).join("<br>") + "</div>" : "") +
-    '<div class="amsub" style="margin-top:5px">Read it out loud if you\u2019re on your own.</div></div>').join("");
-  if (rest.length) h += '<div class="k amh" style="margin-top:10px">This week</div>' + rest.map(x =>
+    '<div class="amsub" style="margin-top:5px">Read it out loud if you\u2019re on your own.</div></div>').join(""));
+  if (rest.length) pages.push('<div class="k amh" style="margin-top:2px">This week\u2019s plan</div>' + rest.map(x =>
     '<div class="amppl">' + esc(x.text) +
-    (x.sub.length ? '<div class="amsub">' + x.sub.map(esc).join("<br>") + "</div>" : "") + "</div>").join("");
-  if (counts.length) h += '<div class="k amh">Every day</div>' + counts.map(x =>
+    (x.sub.length ? '<div class="amsub">' + x.sub.map(esc).join("<br>") + "</div>" : "") + "</div>").join(""));
+  if (counts.length) pages.push('<div class="k amh" style="margin-top:2px">Every day</div>' + counts.map(x =>
     '<div class="amppl">' + esc(amberShort(x.text)) +
-    '<div class="amsub">goal ' + esc(amberGoalText(x)) + "</div></div>").join("");
-  if (w.wins.length) h += '<div class="amwins" style="margin-top:12px"><div class="k">Wins she noted</div>' +
-    w.wins.map(x => "<div>\u2605 " + esc(x) + "</div>").join("") + "</div>";
-  $("#amberPopBody").innerHTML = h;
+    '<div class="amsub">goal ' + esc(amberGoalText(x)) + "</div></div>").join(""));
+  if (w.wins.length) {
+    // the same two the evening card shows today
+    const n = w.wins.length, k = Math.min(2, n), st = (amberDayNo(today) * k) % n;
+    const pick = []; for (let i = 0; i < k; i++) pick.push(w.wins[(st + i) % n]);
+    pages.push('<div class="amwins"><div class="k">Wins she noted</div>' +
+      pick.map(x => "<div>\u2605 " + esc(x) + "</div>").join("") +
+      (n > k ? '<div class="mini">' + k + " of " + n + " \u00b7 different ones tomorrow</div>" : "") + "</div>");
+  }
+  amberPopPages = pages;
+  amberPopGoTo(0);
   $("#amberPopCard").style.display = win === lastWinId() ? "" : "none";
   STATE.amberPopSeen[key] = Date.now();
   const ks = Object.keys(STATE.amberPopSeen);
   if (ks.length > 120) ks.sort().slice(0, ks.length - 120).forEach(k2 => delete STATE.amberPopSeen[k2]);
   saveState();
   sh.classList.add("on");
+}
+let amberPopPages = [], amberPopIx = 0;
+function amberPopGoTo(i) {
+  const n = amberPopPages.length;
+  amberPopIx = Math.max(0, Math.min(n - 1, i));
+  $("#amberPopBody").innerHTML = amberPopPages[amberPopIx] || "";
+  $("#amberPopNav").style.display = n > 1 ? "" : "none";
+  $("#amberPopBack").style.visibility = amberPopIx > 0 ? "" : "hidden";
+  $("#amberPopNext").style.visibility = amberPopIx < n - 1 ? "" : "hidden";
+  $("#amberPopDots").innerHTML = amberPopPages.map((_, j) => '<i class="' + (j === amberPopIx ? "on" : "") + '"></i>').join("");
+  $("#amberPopDots").setAttribute("aria-label", "Page " + (amberPopIx + 1) + " of " + n);
 }
 const amberPopSoon = ms => setTimeout(() => { try { showAmberPop(); } catch (e) {} }, ms || 300);
 
@@ -10760,6 +10790,8 @@ function amberBind() {
   });
   $("#amberParse").onclick = amberDoParse;
   $("#amberPopGo").onclick = () => $("#amberPop").classList.remove("on");
+  $("#amberPopBack").onclick = () => amberPopGoTo(amberPopIx - 1);
+  $("#amberPopNext").onclick = () => amberPopGoTo(amberPopIx + 1);
   $("#amberPopCard").onclick = () => {
     $("#amberPop").classList.remove("on");
     const b = $("#amberBlock");
@@ -11208,7 +11240,8 @@ const CHANGELOG = [
   { b: 142, d: "2026-11-23", ids: ["smwoyx2pd", "smwqe83mj", "smwru6im7"], what: "Screen time removed from check-ins, Patterns and settings" },
   { b: 142, d: "2026-11-23", ids: ["smwru3fg2"], what: "Wins she noted: bigger text, two at a time, different ones each evening" },
   { b: 142, d: "2026-11-23", ids: ["smwf11co0"], what: "Built and ticked-off suggestions move to this change log" },
-  { b: 142, d: "2026-11-23", ids: ["smwf0yjr8"], what: "Pipeline test \u2014 nothing to build" }
+  { b: 142, d: "2026-11-23", ids: ["smwf0yjr8"], what: "Pipeline test \u2014 nothing to build" },
+  { b: 143, d: "2026-12-10", ids: ["smxgzbju1"], what: "Amber\u2019s plan pop-up split into short pages you tap through" }
 ];
 const builtIn = id => CHANGELOG.find(c => c.ids.indexOf(id) > -1) || null;
 let sugLogOpen = false;
