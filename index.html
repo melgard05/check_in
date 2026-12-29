@@ -1,4 +1,4 @@
-<!DOCTYPE html><!--build:144-->
+<!DOCTYPE html><!--build:145-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -2360,7 +2360,7 @@ const WARNS = ["Needing less sleep","Racing thoughts","Talking fast","Spending u
   "Grandiose plans","Withdrawing from people","Hopelessness","Can't feel pleasure","Thoughts speeding up",
   "Very short fuse","Everything is too loud"];
 
-const BUILD = 144;
+const BUILD = 145;
 
 const DEFAULT_CFG = {
   windows: [
@@ -2555,10 +2555,16 @@ function toast(msg, warn) {
    same one and tomorrow brings the next. Shown after each saved check-in.
    Three, so each comes round every third day: few enough to learn by heart. */
 const SAYINGS = [
-  "I'm not my dad. I broke the cycle, and I keep breaking it, one conversation at a time.",
-  "My kids don't need a perfect talk. They need me to start one.",
-  "One real question today, then listen: \u201cWhat's been on your mind lately?\u201d"
+  "A slide isn't a fall. One small step today is how I stop it.",
+  "I don't have to feel better first. I do the next right thing, and better follows.",
+  "I've pulled out of this before. Today's step: eat, move, or reach out to someone."
 ];
+/* Earlier sets, kept so they can come back:
+   b144 (Dec 10, 2026): "I'm not my dad. I broke the cycle, and I keep breaking it, one conversation at a time." /
+     "My kids don't need a perfect talk. They need me to start one." /
+     "One real question today, then listen: \u201cWhat's been on your mind lately?\u201d"
+   b139 (Nov 2026): "Be who you are and stand on it. You don't need to know what people think, and you don't have to guess. Your job is to show up as yourself." /
+     "Don't read minds. Live your own." / "I stand by who I am, even when nobody's clapping." */
 function getDailySaying(date) {
   date = date || new Date();
   const dayNumber = Math.floor((date.getTime() - date.getTimezoneOffset() * 60000) / 86400000);
@@ -11241,7 +11247,8 @@ const CHANGELOG = [
   { b: 142, d: "2026-11-23", ids: ["smwru3fg2"], what: "Wins she noted: bigger text, two at a time, different ones each evening" },
   { b: 142, d: "2026-11-23", ids: ["smwf11co0"], what: "Built and ticked-off suggestions move to this change log" },
   { b: 142, d: "2026-11-23", ids: ["smwf0yjr8"], what: "Pipeline test \u2014 nothing to build" },
-  { b: 143, d: "2026-12-10", ids: ["smxgzbju1"], what: "Amber\u2019s plan pop-up split into short pages you tap through" }
+  { b: 143, d: "2026-12-10", ids: ["smxgzbju1"], what: "Amber\u2019s plan pop-up split into short pages you tap through" },
+  { b: 145, d: "2026-12-28", ids: ["smy79rciq"], what: "New sayings about pulling out of a slide and taking the next step" }
 ];
 const builtIn = id => CHANGELOG.find(c => c.ids.indexOf(id) > -1) || null;
 let sugLogOpen = false;
