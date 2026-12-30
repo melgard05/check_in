@@ -1,4 +1,4 @@
-<!DOCTYPE html><!--build:145-->
+<!DOCTYPE html><!--build:146-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -744,6 +744,10 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
       </div>
       <button class="btn sm" id="editUndo" style="display:none">Restore previous</button>
     </div>
+    <div class="connbar" id="wipBar" style="margin:0 0 10px">
+      <span id="wipTxt"></span>
+      <button class="btn sm gho" id="wipBtn"></button>
+    </div>
     <div class="card">
       <div class="row" style="gap:8px">
         <label class="fld" style="flex:1 1 120px"><span>Date</span><input type="date" id="eDate"></label>
@@ -1047,7 +1051,7 @@ body.dash .grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:star
         <label class="fld"><span id="winLbl">What went well</span>
           <input type="text" id="winWhat" placeholder="Took my meds. Got out of bed. Answered the phone."
             autocapitalize="sentences" spellcheck="true"></label>
-        <p class="sub" style="margin:13px 0 7px">What did that take from you?</p>
+        <p class="sub" style="margin:13px 0 7px">What does that say about you?</p>
         <div class="chips" id="winStrengths"></div>
         <div class="row" style="margin-top:11px;gap:8px">
           <button class="btn sm gho" id="winNone">Nothing comes to mind</button>
@@ -2360,7 +2364,7 @@ const WARNS = ["Needing less sleep","Racing thoughts","Talking fast","Spending u
   "Grandiose plans","Withdrawing from people","Hopelessness","Can't feel pleasure","Thoughts speeding up",
   "Very short fuse","Everything is too loud"];
 
-const BUILD = 145;
+const BUILD = 146;
 
 const DEFAULT_CFG = {
   windows: [
@@ -2450,7 +2454,7 @@ function winTime(w, dateISO) {
 
 /* Settings that describe the schedule belong to the person and follow them
    between devices. Credentials and device ids deliberately do not. */
-const SHARED_CFG = ["windows", "weekend", "altDays", "napWins", "medWin", "cycle", "plan", "sched", "quick", "quickItems", "spikeItems", "medList", "off", "meds", "lat", "nagMins", "nagMax", "needNote", "needNoteAt", "needNoteWin", "startAt5", "winAsk", "winRequire", "winWins", "winWinsAlt", "winRead", "winDownAsk", "strengths", "strGen", "themeSrc", "jrnExport", "flagBack", "screenWork", "screenAtWin", "strokeFrom", "strokeNote", "spikeTriggers", "screenOn", "screenWin", "screenFor", "tellWho", "gdoc", "report", "pin"];
+const SHARED_CFG = ["windows", "weekend", "altDays", "napWins", "medWin", "cycle", "plan", "sched", "quick", "quickItems", "spikeItems", "medList", "off", "meds", "lat", "nagMins", "nagMax", "needNote", "needNoteAt", "needNoteWin", "startAt5", "winAsk", "winRequire", "winWins", "winWinsAlt", "winRead", "winDownAsk", "strengths", "strGen", "strAffirm", "themeSrc", "jrnExport", "flagBack", "screenWork", "screenAtWin", "strokeFrom", "strokeNote", "spikeTriggers", "screenOn", "screenWin", "screenFor", "tellWho", "gdoc", "report", "pin"];
 function sharedCfg() {
   const o = { cfgAt: CFG.cfgAt || 0 };
   SHARED_CFG.forEach(k => { o[k] = CFG[k]; });
@@ -2971,7 +2975,81 @@ function fixDraft(d) {                       // older records, and anything Fire
   if (!d.ts) d.ts = new Date().toISOString();
   return d;
 }
+/* ---------- the check-in in progress ----------
+   Kept on this device as it's filled in, so closing the app by accident (or the
+   phone killing it) loses nothing. One copy per check-in, so starting the next
+   one can't overwrite the last. A copy is only made once something has actually
+   changed, and goes when the check-in is saved or skipped. */
+const WIP_KEY = "baseline:wip";
+let wipTimer = 0, wipBase = null, wipWrote = false;
+function wipAll() { try { const o = JSON.parse(localStorage.getItem(WIP_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+function wipPut(o) { try { localStorage.setItem(WIP_KEY, JSON.stringify(o)); } catch (e) {} }
+function wipSnapshot() {
+  const d = JSON.parse(JSON.stringify(draft));
+  const val = id => { const el = $(id); return el ? (el.value || "") : ""; };
+  d.note = val("#eNote");                              // these boxes are only read on Save
+  if (d.gold && $("#winWhat") && !$("#winWhat").disabled && winShown()) d.gold.what = val("#winWhat");
+  if ($("#brainBlock").style.display !== "none") d.brain = brainVal(val("#brainMin"));
+  if (winById(d.win).sleep) d.sleep = Object.assign(d.sleep || {}, { h: wheelVal($("#wH")), m: wheelVal($("#wM")),
+    bed: val("#sBed"), wake: val("#sWake") });
+  if (d.nap && d.nap.on) d.nap = { on: true, h: wheelVal($("#wNH")), m: wheelVal($("#wNM")), start: val("#napStart") };
+  if (d.medoff && d.medoff.st === "time") d.medoff.at = val("#medOffAt");
+  if (d.medoff && val("#crashEnd")) d.medoff.crashEnd = val("#crashEnd");
+  return d;
+}
+/* what the form looked like before the first touch, so opening it isn't mistaken for filling it in */
+function wipTouch() { if (wipBase == null && draft && !dashOn) { try { wipBase = JSON.stringify(wipSnapshot()); } catch (e) {} } }
+function wipSave() {
+  clearTimeout(wipTimer); wipTimer = 0;
+  if (!draft || dashOn || wipBase == null) return;
+  try {
+    const d = wipSnapshot();
+    if (JSON.stringify(d) === wipBase && !wipWrote) return;
+    const o = wipAll(), old = Date.now() - 7 * 86400000;
+    Object.keys(o).forEach(k => { if (!o[k] || !(o[k].at > old)) delete o[k]; });
+    o[d.date + "|" + d.win] = { at: Date.now(), d: d };
+    wipPut(o); wipWrote = true;
+  } catch (e) { console.error(e); }
+}
+const wipSoon = () => { clearTimeout(wipTimer); wipTimer = setTimeout(wipSave, 600); };
+function wipDrop(date, winId) {                        // no arguments: all of them
+  clearTimeout(wipTimer); wipTimer = 0; wipBase = null; wipWrote = false;
+  if (!date) { try { localStorage.removeItem(WIP_KEY); } catch (e) {} return; }
+  const o = wipAll(), k = date + "|" + winId;
+  if (o[k]) { delete o[k]; wipPut(o); }
+}
+/* the kept copy, unless that check-in has been saved or skipped since, here or on another device */
+function wipFor(date, winId) {
+  const w = wipAll()[date + "|" + winId];
+  if (!w || !w.d || Date.now() - w.at > 7 * 86400000) return null;
+  if ((STATE.skipped || {})[date + "|" + winId]) return null;
+  const saved = ENTRIES.find(x => x.date === date && x.win === winId);
+  return saved && Date.parse(saved.ts || 0) >= w.at ? null : w;
+}
+function wipOther() {                                  // the newest unfinished one that isn't on screen
+  const o = wipAll();
+  return Object.keys(o).filter(k => k !== draft.date + "|" + draft.win && o[k] && Date.now() - o[k].at < 36 * 3600000)
+    .map(k => k.split("|")).filter(k => wipFor(k[0], k[1]) && CFG.windows.some(w => w.id === k[1]))
+    .sort((a, b) => o[b.join("|")].at - o[a.join("|")].at)[0] || null;
+}
+function renderWipBar(restored) {
+  const bar = $("#wipBar"); if (!bar) return;
+  const other = restored || dashOn ? null : wipOther();
+  bar.classList.toggle("on", !!(restored || other));
+  if (restored) {
+    $("#wipTxt").textContent = "Picked up where you left off. Not saved yet \u2014 tap Save when you\u2019re done.";
+    $("#wipBtn").textContent = "Start fresh";
+    $("#wipBtn").onclick = () => { const d = draft.date, w = draft.win; wipDrop(d, w); setDraft(d, w); };
+  } else if (other) {
+    $("#wipTxt").textContent = "Your " + winById(other[1]).label + " check-in" +
+      (other[0] === todayISO() ? "" : " from " + fmtDate(other[0])) + " isn\u2019t finished. What you entered is still here.";
+    $("#wipBtn").textContent = "Open it";
+    $("#wipBtn").onclick = () => setDraft(other[0], other[1]);
+  }
+}
 function setDraft(date, winId) {
+  wipSave();                                           // whatever is on screen, before it's replaced
+  wipBase = null; wipWrote = false;
   showAll = false;
   draftFor = todayISO();
   Object.keys(noteOpen).forEach(k => delete noteOpen[k]);   // every note box starts closed
@@ -2979,10 +3057,13 @@ function setDraft(date, winId) {
   if (typeof sleepWheels === "function") sleepWheels();                          // start short again on each check-in
   try { draft = fixDraft(newDraft(date, winId)); }
   catch (e) { draft = newDraft(date, winId); }
+  const wip = dashOn ? null : wipFor(date, winId);
+  if (wip) { try { draft = fixDraft(JSON.parse(JSON.stringify(wip.d))); } catch (e) { console.error(e); } }
   // a fresh entry for a past day is being written from memory by definition
-  if (!ENTRIES.some(x => x.date === date && x.win === winId) && date < todayISO()) draft.recall = true;
+  if (!wip && !ENTRIES.some(x => x.date === date && x.win === winId) && date < todayISO()) draft.recall = true;
   const saved = ENTRIES.some(x => x.date === date && x.win === winId);
-  if (!saved && winId === lastWinId()) {
+  if (wip) { /* as it was left */ }
+  else if (!saved && winId === lastWinId()) {
     // the last check-in of the day is the one most likely to be somewhere else,
     // so it gets asked rather than inheriting the work tag from earlier
     draft.ctx = [];
@@ -2993,6 +3074,7 @@ function setDraft(date, winId) {
   }
   $("#eDate").value = date; $("#eWin").value = winId;
   renderLog();
+  renderWipBar(!!wip);
   // after the form is up, so it lands on top of a finished screen rather than
   // racing whatever put us here
   setTimeout(() => { try { showReadSheet(); } catch (e) {} }, 80);
@@ -9984,6 +10066,27 @@ const STRENGTHS = ["Got it done", "Pushed through resistance", "Took my meds any
   "Was generous", "Handled something hard", "Worked it out", "Kept a promise to myself", "Stayed steady"];
 /* the list as it shipped one build earlier, so an untouched copy can be upgraded
    in place rather than leaving the new tag hidden behind a Reset nobody presses */
+/* b146: tags that say what he did right, for the days that feel like failing.
+   They replace any of the original tags he hasn't used in the last four months. */
+const STRENGTHS_AFFIRM = ["Was a good dad", "Was there for Stacie", "Kept my cool", "Did my rehab work",
+  "Took care of my brain", "Started a conversation", "Learned from a mistake", "Kept going on a hard day"];
+const STRENGTHS_B145 = STRENGTHS.slice();
+function strengthsAffirm() {
+  if (CFG.strAffirm || dashOn) return false;
+  if (ENTRIES.length < 30) return false;              // not enough history here to judge what's used
+  const since = addDays(todayISO(), -120), used = {};
+  ENTRIES.forEach(e => { if (e && e.date >= since && e.gold) (e.gold.str || []).forEach(t => { used[t] = 1; }); });
+  (STATE.stars || []).forEach(x => { if (x && x.date >= since) (x.kinds || []).forEach(t => { used[t] = 1; }); });
+  if (draft && draft.gold) (draft.gold.str || []).forEach(t => { used[t] = 1; });
+  const isDefault = t => STRENGTHS_B145.indexOf(t) > -1 || STRENGTHS_B80.indexOf(t) > -1;
+  const keep = strengthList().filter(t => used[t] || !isDefault(t));
+  STRENGTHS_AFFIRM.forEach(t => { if (!keep.some(k => k.toLowerCase() === t.toLowerCase())) keep.push(t); });
+  CFG.strengths = keep; CFG.strAffirm = 146;
+  // one step newer, not "now": a device with out-of-date settings must not win the next sync
+  CFG.cfgAt = (CFG.cfgAt || 0) + 1; saveCfg();
+  try { renderWin(); } catch (e) {}
+  return true;
+}
 const STRENGTHS_B80 = ["Got it done", "Pushed through resistance", "Looked after myself",
   "Asked for help", "Spoke up", "Said no", "Showed up for someone", "Handled something hard",
   "Worked it out", "Kept a promise to myself", "Stayed steady"];
@@ -10258,7 +10361,10 @@ function amberKind(text) {
   const num = w => AMBER_WORDNUM[w] || +w || null;
   if (/brain breaks?|breaks per day/.test(t)) {
     const m = t.match(/(\d+|one|two|three|four|five|six|seven|eight)\s*(?:(?:-|to|–)\s*(\d+)\s*)?(?:\d+\s*(?:-|to|–)\s*\d+\s*min\w*\s*)?(?:brain\s+)?breaks/);
-    const lo = m ? num(m[1]) : null, hi = m && m[2] ? +m[2] : null;
+    // "brain breaks 3-4 times per day" puts the number after the word
+    const m2 = m ? null : t.match(/(\d+|one|two|three|four|five|six|seven|eight)\s*(?:(?:-|to|–)\s*(\d+)\s*)?(?:times|x)\b/);
+    const mm = m || m2;
+    const lo = mm ? num(mm[1]) : null, hi = mm && mm[2] ? +mm[2] : null;
     return { kind: "count", unit: "breaks", goal: lo, cap: null, hi: hi };
   }
   const mins = t.match(/(\d+)\s*(?:-|to|–)\s*(\d+)\s*min/);
@@ -10284,12 +10390,14 @@ function amberParse(raw, fallbackDate) {
   }
   const out = { wins: [], plan: [], cont: [], scores: [] };
   let sec = null, last = null;
-  const seenBullet = {};
+  const seenBullet = {}, seenNum = {};
   const head = s => {
     const h = s.replace(/[:\s]+$/, "").trim().toLowerCase();
     if (/^(success(es)?|wins?)$/.test(h)) return "wins";
     if (/^(this week['\u2019]?s plan|this week|plan|homework( plan)?|this week['\u2019]?s homework( plan)?)$/.test(h)) return "plan";
+    if (/^(to-?\s?do|to-?\s?do list|todo list|tasks?|homework list|goals?)$/.test(h)) return "plan";
     if (/^continue$/.test(h)) return "cont";
+    if (/^challenges?$/.test(h)) return "scores";   // kept with her notes, never asked about
     if (/^(rehab|rehab recap|rehab skill task performance|rehab task performance|session recap|task performance)$/.test(h)) return "scores";
     return null;
   };
@@ -10311,12 +10419,19 @@ function amberParse(raw, fallbackDate) {
       if (!t) continue;
       if (last) last.sub.push(t);
       else if (sec === "wins" && out.wins.length) out.wins[out.wins.length - 1] += " — " + t;
+      else if (sec === "scores") out.scores.push(t);
       continue;
     }
     const bullet = /^(?:[-*•●]|\d+[.)])\s*/.test(s);
     const t = s.replace(/^(?:[-*•●]|\d+[.)])\s*/, "").trim();
     if (!t) continue;
     if (bullet) seenBullet[sec] = true;
+    // Under a numbered list, a dash is a note on the item above, not a new item.
+    if (/^\d+[.)]/.test(s)) seenNum[sec] = true;
+    else if (seenNum[sec] && /^[-*•●–]\s/.test(s)) {
+      if ((sec === "plan" || sec === "cont") && last) { last.sub.push(t); continue; }
+      if (sec === "wins") { out.scores.push(t); continue; }
+    }
     // A paragraph after a gap, once a list has run, is her closing remark — a
     // score or a note on how the session went — not a note on the last item.
     if (!bullet && afterBlank && seenBullet[sec] && sec !== "scores") {
@@ -10661,16 +10776,23 @@ async function amberPull() {
   let o;
   try { o = await api("/amber"); } catch (e) { return 0; }
   const items = (o && Array.isArray(o.items)) ? o.items : [];
-  if (!STATE.amberSeen || typeof STATE.amberSeen !== "object") STATE.amberSeen = {};
+  // b146: a fresh "seen" list, so emails the old parser couldn't read (her "To-do list"
+  // heading) get one more look. Weeks already saved or removed are still never touched.
+  if (!STATE.amberSeen2 || typeof STATE.amberSeen2 !== "object") STATE.amberSeen2 = {};
+  STATE.amberSeen = STATE.amberSeen2;
   amberWeeks();
   const gone = STATE.gone || {}, oldest = addDays(todayISO(), -21);
-  let added = 0, touched = false;
+  let added = 0, touched = false, unread = "";
   items.forEach(it => {
     if (!it || !it.mid || STATE.amberSeen[it.mid]) return;
     STATE.amberSeen[it.mid] = Date.now(); touched = true;
     const sent = /^\d{4}-\d\d-\d\d/.test(it.sent || "") ? it.sent.slice(0, 10) : "";
     const p = amberParse(it.text, sent);
-    if (!p.plan.length && !p.cont.length) return;          // a scheduling note, not session notes
+    if (!p.plan.length && !p.cont.length) {                // usually a scheduling note, not session notes
+      // ...but wins with no homework means her layout changed: say so rather than dropping it quietly
+      if (p.wins.length && p.date >= oldest) unread = p.date;
+      return;
+    }
     if (p.date < oldest) return;
     const id = "aw_" + p.date;
     if (STATE.amber.weeks[id] || gone[id]) return;
@@ -10678,6 +10800,7 @@ async function amberPull() {
     added++;
   });
   if (touched) await saveState();
+  if (unread && !added) toast("Amber\u2019s notes from " + fmtDate(unread) + " came in, but I couldn\u2019t find her homework list. Paste them in from This week with Amber.", true);
   if (added) {
     try { renderAmber(); } catch (e) {}
     toast("Amber\u2019s new session notes are in \u2014 they\u2019re on tonight\u2019s check-in");
@@ -10700,7 +10823,7 @@ function amberDoParse() {
   if (!raw.trim()) { toast("Paste the email text first", true); return; }
   const p = amberParse(raw);
   if (!p.plan.length && !p.cont.length) {
-    toast("Couldn’t find a Plan, Homework or Continue section in that", true); return;
+    toast("Couldn’t find a Plan, Homework, To-do list or Continue section in that", true); return;
   }
   amberDraftWeek = amberCarryGoals(Object.assign({ id: "aw_" + p.date }, p));
   amberPreview();
@@ -11248,7 +11371,10 @@ const CHANGELOG = [
   { b: 142, d: "2026-11-23", ids: ["smwf11co0"], what: "Built and ticked-off suggestions move to this change log" },
   { b: 142, d: "2026-11-23", ids: ["smwf0yjr8"], what: "Pipeline test \u2014 nothing to build" },
   { b: 143, d: "2026-12-10", ids: ["smxgzbju1"], what: "Amber\u2019s plan pop-up split into short pages you tap through" },
-  { b: 145, d: "2026-12-28", ids: ["smy79rciq"], what: "New sayings about pulling out of a slide and taking the next step" }
+  { b: 145, d: "2026-12-28", ids: ["smy79rciq"], what: "New sayings about pulling out of a slide and taking the next step" },
+  { b: 146, d: "2026-12-30", ids: ["smy9jv6wc"], what: "Amber\u2019s notes read her \u201cTo-do list\u201d heading, so her Dec 22 notes come in" },
+  { b: 146, d: "2026-12-30", ids: ["smy9jtvr3"], what: "A check-in in progress is kept as you go, so closing the app loses nothing" },
+  { b: 146, d: "2026-12-30", ids: ["smy9jslwv"], what: "Something that went well: unused tags swapped for ones that say what you did right" }
 ];
 const builtIn = id => CHANGELOG.find(c => c.ids.indexOf(id) > -1) || null;
 let sugLogOpen = false;
@@ -11723,6 +11849,7 @@ async function syncAll(quiet) {
   if (CFG.cloud.sync) await cloudSync(quiet);
   if (CFG.fb.on) await fbSync(quiet);
   lastSyncAt = Date.now();
+  try { strengthsAffirm(); } catch (e) { console.error(e); }
 }
 
 /* Every sync used to hang off an action — saving a check-in, logging a star,
@@ -11905,7 +12032,7 @@ function show(v) {
 function commit(skip, reason) {
   const key = draft.date + "|" + draft.win;
   if (skip) {
-    STATE.skipped[key] = reason || true; saveState();
+    STATE.skipped[key] = reason || true; saveState(); wipDrop(draft.date, draft.win);
     ENTRIES = ENTRIES.filter(x => !(x.date === draft.date && x.win === draft.win)); saveEnt();
     toast("Marked skipped");
   } else {
@@ -12026,7 +12153,7 @@ function commit(skip, reason) {
       ENTRIES[i] = draft;
     } else ENTRIES.push(draft);
     STATE.dirty = STATE.dirty || {}; STATE.dirty[draft.date + "_" + draft.win] = 1;
-    saveEnt(); saveState();
+    saveEnt(); saveState(); wipDrop(draft.date, draft.win);
     toast("Saved");
     showSaying();
   }
@@ -12091,8 +12218,16 @@ function init() {
   initClocks();
   bindSliders($("#v-log"));   // delegated, so every slider group is covered
 
+  if (!syncable()) { try { strengthsAffirm(); } catch (e) { console.error(e); } }   // otherwise after the first sync
+  // keep the check-in in progress as it's filled in, and the moment the app is put away
+  ["pointerdown", "keydown", "focusin", "click"].forEach(t => $("#v-log").addEventListener(t, wipTouch, true));
+  ["input", "change", "click", "pointerup", "scroll"].forEach(t => $("#v-log").addEventListener(t, wipSoon, true));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) wipSave(); });
+  window.addEventListener("pagehide", wipSave);
   // start on the check-in you're in; anything earlier still open is in the badge
   setDraft(todayISO(), bestWindow(todayISO()));
+  // unless one from today was left half-done: that comes back first
+  if (!wipFor(draft.date, draft.win)) { const o = wipOther(); if (o && o[0] === todayISO()) setDraft(o[0], o[1]); }
   refreshDue();
   // ...but local storage alone can't know what another device closed, so ask
   // before this stands as the answer
@@ -13032,14 +13167,14 @@ function init() {
       if (!confirm("Replace " + ENTRIES.length + " entries with " + o.entries.length + " from this backup?")) return;
       ENTRIES = o.entries; if (o.cfg) Object.assign(CFG, o.cfg); if (o.state) STATE = o.state;
       if (!STATE.skipped) STATE.skipped = {};
-      await saveEnt(); await saveCfg(); await saveState();
+      await saveEnt(); await saveCfg(); await saveState(); wipDrop();
       fillWinSelect(); setDraft(todayISO(), sleepWin().id); refreshDue(); renderCfg(); toast("Restored");
     } catch (e) { toast("That isn't a valid backup", true); }
   };
   $("#wipeBtn").onclick = async () => {
     if (!confirm("Erase all " + ENTRIES.length + " entries? Download a backup first — this cannot be undone.")) return;
     if (!confirm("Really erase everything?")) return;
-    ENTRIES = []; STATE = { skipped: {} }; await saveEnt(); await saveState();
+    ENTRIES = []; STATE = { skipped: {} }; await saveEnt(); await saveState(); wipDrop();
     setDraft(todayISO(), sleepWin().id); refreshDue(); renderCfg(); toast("Erased");
   };
 
@@ -13536,6 +13671,7 @@ function init() {
     STATE.revs[rk] = revs.slice(0, -1).concat(cur ? [{ at: new Date().toISOString(), e: cur }] : []);
     STATE.dirty = STATE.dirty || {}; STATE.dirty[draft.date + "_" + draft.win] = 1;
     await saveEnt(); await saveState();
+    wipDrop(draft.date, draft.win);
     setDraft(draft.date, draft.win);
     if (CFG.cloud.sync || CFG.fb.on) syncAll(true);
     toast("Put back");
